@@ -253,7 +253,9 @@ export class Solver {
     const n = ln.len;
     const c = ln.clue;
     const k = c.length;
-    const stride = this.maxK + 2;
+    // Stride k+1 (not maxK+2): the F/B tables for this line are exactly
+    // (n+1)*(k+1) entries, contiguous, so one fill clears each.
+    const stride = k + 1;
     this.work += n * (k + 1);
     if (this.work > this.budget) throw OUT_OF_WORK;
     const L = this.L;
@@ -266,7 +268,6 @@ export class Solver {
       nE[i + 1] = nE[i]! + (L[i] === EMPTY ? 1 : 0);
       nF[i + 1] = nF[i]! + (L[i] === FILLED ? 1 : 0);
     }
-    const noEmpty = (a: number, b: number): boolean => nE[b]! - nE[a]! === 0;
     // Empty clue: every cell must be EMPTY.
     if (k === 0) {
       if (nF[n]! > 0) return CONTRA;
@@ -291,7 +292,7 @@ export class Solver {
         if (j > 0 && i >= c[j - 1]!) {
           const s = i - c[j - 1]!;
           if (
-            noEmpty(s, i) &&
+            nE[i]! - nE[s]! === 0 &&
             (s === 0 ? F[0 * stride + (j - 1)] : L[s - 1] !== FILLED && F[(s - 1) * stride + (j - 1)])
           ) {
             v = 1;
@@ -309,7 +310,7 @@ export class Solver {
         if (j < k && i + c[j]! <= n) {
           const e = i + c[j]!;
           if (
-            noEmpty(i, e) &&
+            nE[e]! - nE[i]! === 0 &&
             (e === n ? B[n * stride + (j + 1)] : L[e] !== FILLED && B[(e + 1) * stride + (j + 1)])
           ) {
             v = 1;
@@ -340,7 +341,7 @@ export class Solver {
         const e = s + c[j]!;
         const left = s === 0 ? F[0 * stride + j] : L[s - 1] !== FILLED && F[(s - 1) * stride + j];
         const right = e === n ? B[n * stride + (j + 1)] : L[e] !== FILLED && B[(e + 1) * stride + (j + 1)];
-        if (noEmpty(s, e) && left && right) {
+        if (nE[e]! - nE[s]! === 0 && left && right) {
           diff[s]!++;
           diff[e]!--;
         }
