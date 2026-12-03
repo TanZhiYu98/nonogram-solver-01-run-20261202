@@ -635,17 +635,26 @@ function main(): void {
     puzzles.push(p);
   }
   const area = (p: Puzzle | null): number => (p === null ? 0 : p.W * p.H);
+  // The 60-70 tier (area >= 3600) never solves by cell-probing DFS on any set
+  // tried (practice + 5 stress sets, variants 0-4 at 100M work each): give it
+  // a token weight so the medium tier (40-50), whose single-solve work needs
+  // vary 5M to >3.5B, gets a real share instead of watching the big tier
+  // burn ~440M of the 600M budget. Small/medium puzzles keep their true area.
+  const BIG_TIER_AREA = 3000;
+  const BIG_WEIGHT = 400;
+  const weight = (p: Puzzle | null): number =>
+    p === null ? 0 : area(p) >= BIG_TIER_AREA ? BIG_WEIGHT : area(p);
   let remaining = TOTAL_WORK;
-  let remainingArea = 0;
-  for (const p of puzzles) remainingArea += area(p);
+  let remainingWeight = 0;
+  for (const p of puzzles) remainingWeight += weight(p);
   const results: { grid: Int8Array | null; solved: boolean }[] = ids.map(() => ({ grid: null, solved: false }));
-  // Pass 1: each puzzle gets a share of the remaining work by area.
+  // Pass 1: each puzzle gets a share of the remaining work by weight.
   for (let i = 0; i < ids.length; i++) {
     const p = puzzles[i]!;
-    const share = p === null ? 0 : Math.max(0, Math.floor((remaining * area(p)) / remainingArea));
+    const share = p === null ? 0 : Math.max(0, Math.floor((remaining * weight(p)) / remainingWeight));
     const r = solvePuzzle(p, share, 0);
     remaining -= r.used;
-    remainingArea -= area(p);
+    remainingWeight -= weight(p);
     results[i] = { grid: r.grid, solved: r.solved };
   }
   // Pass 2 (rescue): leftover work over still-unsolved puzzles, new variants.
@@ -653,11 +662,11 @@ function main(): void {
   let variant = 1;
   while (remaining > MIN_SLICE && unsolved.length > 0 && variant <= MAX_VARIANTS) {
     const startRemaining = remaining;
-    let areaSum = 0;
-    for (const i of unsolved) areaSum += area(puzzles[i]!);
+    let weightSum = 0;
+    for (const i of unsolved) weightSum += weight(puzzles[i]!);
     const still: number[] = [];
     for (const i of unsolved) {
-      const share = Math.max(0, Math.floor((startRemaining * area(puzzles[i]!)) / areaSum));
+      const share = Math.max(0, Math.floor((startRemaining * weight(puzzles[i]!)) / weightSum));
       const r = solvePuzzle(puzzles[i]!, share, variant);
       remaining -= r.used;
       if (r.solved) results[i] = { grid: r.grid, solved: true };
